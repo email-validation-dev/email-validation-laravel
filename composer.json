@@ -1,0 +1,48 @@
+{
+    "name": "email-validation/laravel",
+    "description": "Laravel validation rules for email-validation.org: reject undeliverable and disposable addresses in form requests.",
+    "license": "MIT",
+    "type": "library",
+    "keywords": [
+        "email",
+        "email validation",
+        "disposable email",
+        "laravel",
+        "validation rule"
+    ],
+    "homepage": "https://email-validation.org/docs/guides/laravel/",
+    "authors": [
+        {
+            "name": "email-validation.org",
+            "email": "support@email-validation.org"
+        }
+    ],
+    "support": {
+        "email": "support@email-validation.org",
+        "docs": "https://email-validation.org/docs/guides/laravel/",
+        "source": "https://github.com/email-validation-dev/email-validation-laravel"
+    },
+    "require": {
+        "php": ">=8.1",
+        "email-validation/sdk": "^1.1",
+        "illuminate/contracts": "^10.50.4 || ^11.56.1 || ^12.74.0 || ^13.44.1",
+        "illuminate/support": "^10.50.4 || ^11.56.1 || ^12.74.0 || ^13.44.1",
+        "illuminate/validation": "^10.50.4 || ^11.56.1 || ^12.74.0 || ^13.44.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "EmailValidation\\Laravel\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "EmailValidation\\Laravel\\EmailValidationServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "stable"
+}
