@@ -15,7 +15,7 @@ return [
     // The statuses that fail validation. catch_all and unknown pass unless you add them here.
     'fail_on' => ['invalid'],
 
-    // Also fail disposable (throwaway) addresses.
+    // Also fail disposable (throwaway) addresses: every one the API marks so, whatever its status.
     'block_disposable' => (bool) env('EV_BLOCK_DISPOSABLE', false),
 
     // Domains the rule `indisposable` always lets through, without a check or a credit: 'example.com', no subdomains.

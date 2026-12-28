@@ -17,7 +17,7 @@ use Illuminate\Validation\Validator;
 final class EmailValidationServiceProvider extends ServiceProvider
 {
     /** This package's version (the download's composer.json carries it). */
-    public const VERSION = '0.1.11';
+    public const VERSION = '0.1.12';
 
     /** The translation namespace prefix of the messages. */
     public const MESSAGES = 'email-validation::validation.';

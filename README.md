@@ -60,7 +60,8 @@ to `config/email-validation.php`.
 ## What it does
 
 - **Which statuses fail.** Only `invalid` by default; set `EV_BLOCK_DISPOSABLE=true` (or `block_disposable`) to fail
-  `disposable` too. `catch_all` and `unknown` pass unless you add them to `fail_on`, or to the rule:
+  `disposable` too: then every address that the API marks disposable fails, whatever its status. `catch_all` and
+  `unknown` pass unless you add them to `fail_on`, or to the rule:
   `new ValidEmail(failOn: ['invalid', 'disposable', 'catch_all'])`.
 - **Disposable addresses only.** `indisposable` fails an address that the API marks disposable, whatever its status,
   and what is no address at all. An address that cannot receive email passes it: use `valid_email` for that. Both
@@ -76,7 +77,8 @@ to `config/email-validation.php`.
 - **One charge per address.** Each completed check costs one credit; `unknown` results, malformed addresses and the
   test addresses on `sandbox.email-validation.org` are free. A result is kept in your cache (`cache_store`,
   `cache_ttl`, default one hour; a full mailbox and a `catch_all` 24 hours at most) under a SHA-256 hash of the
-  trimmed, lower-cased address, so a form sent again is as a rule not charged again. `unknown` results are not kept.
+  trimmed, lower-cased address, so a form sent again is as a rule not charged again. Only the status and whether the
+  address is marked disposable are kept. `unknown` results are not kept.
 - **EU data residency.** `EV_BASE_URL=https://api-eu.email-validation.org` (the same key works). The endpoint must be
   `https://` (plain `http://` only to `localhost`, `127.0.0.1` or `[::1]`); otherwise nothing is sent and `fail_open`
   decides. An `EV_BASE_URL` (or `base_url`) that is set but empty or blank is never the US default: nothing is sent,

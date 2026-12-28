@@ -4,6 +4,14 @@ All notable changes to `email-validation/laravel`. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.12] - 2026-12-28
+
+- A form that refuses disposable addresses refuses every address that the API marks disposable, whatever its status.
+  This holds for `indisposable` and for `valid_email` with `disposable` among its statuses (or
+  `EV_BLOCK_DISPOSABLE=true`).
+- On such a form, an answer kept before this update may be asked for once more, for one credit. You need not empty your
+  cache. Other forms go on with the answers they have.
+
 ## [0.1.11] - 2026-12-23
 
 - New: the rule `indisposable` (and `new Indisposable()`) refuses disposable addresses only, by asking our API about each new

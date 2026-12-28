@@ -24,7 +24,8 @@ final class ValidEmail implements ValidationRule, ValidatorAwareRule
 
     /**
      * @param list<string>|null $failOn   the statuses that fail (default: config `fail_on`, plus disposable when
-     *                                    `block_disposable` is on); catch_all and unknown pass unless listed
+     *                                    `block_disposable` is on); catch_all and unknown pass unless listed; with
+     *                                    disposable, an address marked so fails whatever its status
      * @param bool|null         $failOpen whether the address passes when the check cannot finish (default: config)
      */
     public function __construct(

@@ -25,11 +25,11 @@ final class EmailChecker
     /** The message key when the check could not finish and the rule fails closed. */
     public const UNAVAILABLE = 'unavailable';
 
-    /** How an `invalid` is kept in the cache. */
-    private const KEPT_INVALID = 'invalid.2';
+    /** Behind the status in the cache: the answer was not marked disposable. A `disposable` is kept as it is. */
+    private const KEPT = '.3';
 
-    /** How an `invalid` whose domain is marked disposable is kept in the cache. */
-    private const KEPT_INVALID_DISPOSABLE = 'invalid.2.disposable';
+    /** The same, for an answer marked disposable. */
+    private const KEPT_DISPOSABLE = '.3.disposable';
 
     /** A full mailbox and a `catch_all` may soon be another answer: kept this long at most, whatever `cache_ttl` says. */
     public const ASK_AGAIN_S = 86_400;
@@ -95,7 +95,8 @@ final class EmailChecker
      * Null when the value passes; else the message key: a failing status, or `unavailable`.
      *
      * @param list<string>|null $failOn    the statuses that fail (default: the config's `fail_on`, plus disposable
-     *                                     when `block_disposable` is on)
+     *                                     when `block_disposable` is on); with disposable, an address that is marked
+     *                                     so fails whatever its status
      * @param bool|null         $failOpen  whether a check that cannot finish passes (default: the config)
      * @param Validator|null    $validator the running validator: its rules share one check of an address
      */
@@ -116,12 +117,16 @@ final class EmailChecker
         if (!self::looksLikeAddress($email)) {
             return in_array(Status::INVALID, $failOn, true) ? Status::INVALID : null;
         }
-        $answer = $this->answer($email, $failOpen ?? (bool) ($this->config['fail_open'] ?? true), $validator);
+        $noDisposable = in_array(Status::DISPOSABLE, $failOn, true);
+        $answer = $this->answer($email, $failOpen ?? (bool) ($this->config['fail_open'] ?? true), $validator, $noDisposable ? $failOn : null);
         if ($answer === null) {
             return null;
         }
+        if (in_array($answer['status'], [...$failOn, self::UNAVAILABLE], true)) {
+            return $answer['status'];
+        }
 
-        return in_array($answer['status'], [...$failOn, self::UNAVAILABLE], true) ? $answer['status'] : null;
+        return $noDisposable && $answer['disposable'] === true ? self::disposableMessage($answer['status']) : null;
     }
 
     /**
@@ -151,7 +156,7 @@ final class EmailChecker
         if ($this->allowed($email)) {
             return null;
         }
-        $answer = $this->answer($email, $failOpen ?? (bool) ($this->config['fail_open'] ?? true), $validator);
+        $answer = $this->answer($email, $failOpen ?? (bool) ($this->config['fail_open'] ?? true), $validator, []);
         if ($answer === null) {
             return null;
         }
@@ -159,12 +164,13 @@ final class EmailChecker
             return self::UNAVAILABLE;
         }
 
-        if (!$answer['disposable']) {
-            return null;
-        }
+        return $answer['disposable'] === true ? self::disposableMessage($answer['status']) : null;
+    }
 
-        // a mistyped domain can be on the list too: that person is asked to look for a typo
-        return $answer['status'] === Status::INVALID ? Status::INVALID : Status::DISPOSABLE;
+    /** The message key for an address marked disposable: a mistyped domain can be marked too, so `invalid` asks for a typo. */
+    private static function disposableMessage(string $status): string
+    {
+        return $status === Status::INVALID ? Status::INVALID : Status::DISPOSABLE;
     }
 
     /** False for what is clearly no address: no request is made for it. */
@@ -214,21 +220,28 @@ final class EmailChecker
     }
 
     /**
-     * The answer a kept entry gives, or null: a plain `invalid` is asked for again where it may be.
+     * The answer a kept entry gives, or null: a plain `invalid` is asked for again where it may be. `disposable` is null
+     * in an entry of an older version that did not keep the mark. What no version up to this one has written gives null.
      *
-     * @return array{status: string, disposable: bool}|null
+     * @return array{status: string, disposable: bool|null}|null
      */
     private static function fromKept(mixed $kept, #[\SensitiveParameter] string $email): ?array
     {
-        if ($kept === self::KEPT_INVALID || $kept === self::KEPT_INVALID_DISPOSABLE) {
-            return ['status' => Status::INVALID, 'disposable' => $kept === self::KEPT_INVALID_DISPOSABLE];
+        foreach ([Status::VALID, Status::INVALID, Status::CATCH_ALL] as $status) {
+            if ($kept === $status . self::KEPT || $kept === $status . self::KEPT_DISPOSABLE) {
+                return ['status' => $status, 'disposable' => $kept === $status . self::KEPT_DISPOSABLE];
+            }
+        }
+        // the forms up to 0.1.11; an `invalid.2` does not say whether the mark was looked at
+        if ($kept === 'invalid.2' || $kept === 'invalid.2.disposable') {
+            return ['status' => Status::INVALID, 'disposable' => $kept === 'invalid.2' ? null : true];
         }
         if ($kept === Status::INVALID && preg_match('/[Kk`].*@/s', $email) === 1) {
             return null;
         }
 
         return is_string($kept) && in_array($kept, [Status::VALID, ...self::FAILABLE], true)
-            ? ['status' => $kept, 'disposable' => $kept === Status::DISPOSABLE] : null;
+            ? ['status' => $kept, 'disposable' => $kept === Status::DISPOSABLE ? true : null] : null;
     }
 
     /** The cache key of an address: a hash, never the address itself. */
@@ -242,33 +255,39 @@ final class EmailChecker
      * Asked once per validator: a check that could not finish may still use its credit, so the next rule on the field
      * takes what came back and never asks again.
      *
-     * @return array{status: string, disposable: bool}|null
+     * @param list<string>|null $settled the statuses that settle the caller's question without the mark (null: every one);
+     *                                   with any other, an answer kept without its mark is asked for again
+     *
+     * @return array{status: string, disposable: bool|null}|null
      */
-    private function answer(#[\SensitiveParameter] string $email, bool $failOpen, ?Validator $validator): ?array
+    private function answer(#[\SensitiveParameter] string $email, bool $failOpen, ?Validator $validator, ?array $settled): ?array
     {
         $key = $this->cacheKey($email);
         $asked = $validator === null ? [] : ($this->asked[$validator] ?? []);
-        if (!array_key_exists($key, $asked)) {
-            $asked[$key] = $this->ask($email, $key, $failOpen);
-            if ($validator !== null) {
-                $this->asked[$validator] = $asked;
+        $answer = $asked[$key] ?? self::fromKept($this->cache->get($key), $email);
+        if ($answer !== null && $answer['disposable'] === null) {
+            if ($settled === null || in_array($answer['status'], $settled, true)) {
+                return $answer; // not noted for the validator: its next rule may need the mark
             }
+            $answer = null;
+        }
+        if ($answer === null && !array_key_exists($key, $asked)) {
+            $answer = $this->ask($email, $key, $failOpen);
+        }
+        if ($validator !== null) {
+            $this->asked[$validator] = [$key => $answer] + $asked;
         }
 
-        return $asked[$key] ?? ($failOpen ? null : ['status' => self::UNAVAILABLE, 'disposable' => false]);
+        return $answer ?? ($failOpen ? null : ['status' => self::UNAVAILABLE, 'disposable' => false]);
     }
 
     /**
-     * The kept answer or a new one; null when the check could not finish, which is logged.
+     * A new answer; null when the check could not finish, which is logged.
      *
      * @return array{status: string, disposable: bool}|null
      */
     private function ask(#[\SensitiveParameter] string $email, string $key, bool $failOpen): ?array
     {
-        $cached = self::fromKept($this->cache->get($key), $email);
-        if ($cached !== null) {
-            return $cached;
-        }
         $apiKey = self::$keys[$this] ?? null;
         if (!is_string($apiKey) || trim($apiKey) === '') {
             return $this->unfinished($failOpen, ['code' => 'no_api_key']);
@@ -300,10 +319,10 @@ final class EmailChecker
         // is not one of ours: it could quote anything, the key included)
         $disposable = $result->status === Status::DISPOSABLE || $result->disposable === true;
         if (in_array($result->status, [Status::VALID, Status::INVALID, Status::DISPOSABLE, Status::CATCH_ALL], true)) {
-            $kept = match (true) {
-                $result->status !== Status::INVALID => $result->status,
-                $disposable => self::KEPT_INVALID_DISPOSABLE,
-                default => self::KEPT_INVALID,
+            $kept = $result->status . match (true) {
+                $result->status === Status::DISPOSABLE => '',
+                $disposable => self::KEPT_DISPOSABLE,
+                default => self::KEPT,
             };
             $ttl = (int) ($this->config['cache_ttl'] ?? 3600);
             $soon = $result->status === Status::CATCH_ALL || $result->reason === 'mailbox_full';
